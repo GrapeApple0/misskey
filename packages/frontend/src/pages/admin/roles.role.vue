@@ -14,17 +14,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkFolder>
 				<template #icon><i class="ti ti-info-circle"></i></template>
 				<template #label>{{ i18n.ts.info }}</template>
-				<XEditor :modelValue="data"/>
-				<div :class="$style.footer">
-					<div class="_spacer" style="--MI_SPACER-w: 600px; --MI_SPACER-min: 16px; --MI_SPACER-max: 16px;">
-						<MkButton primary rounded @click="save"><i class="ti ti-check"></i> {{ i18n.ts.save }}</MkButton>
-					</div>
-				</div>
+				<XEditor :modelValue="role" readonly/>
 			</MkFolder>
-			<MkFolder v-if="data.target === 'manual'" defaultOpen>
+			<MkFolder v-if="role.target === 'manual'" defaultOpen>
 				<template #icon><i class="ti ti-users"></i></template>
 				<template #label>{{ i18n.ts.users }}</template>
-				<template #suffix>{{ data.usersCount }}</template>
+				<template #suffix>{{ role.usersCount }}</template>
 				<div class="_gaps">
 					<MkButton primary rounded @click="assign"><i class="ti ti-plus"></i> {{ i18n.ts.assign }}</MkButton>
 
@@ -72,7 +67,6 @@ import MkUserCardMini from '@/components/MkUserCardMini.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import MkPagination from '@/components/MkPagination.vue';
 import { useRouter } from '@/router.js';
-import { rolesCache } from '@/cache.js';
 import { Paginator } from '@/utility/paginator.js';
 
 const router = useRouter();
@@ -90,50 +84,14 @@ const usersPaginator = markRaw(new Paginator('admin/roles/users', {
 
 const expandedItemIds = ref<Misskey.entities.AdminRolesUsersResponse[number]['id'][]>([]);
 
-const role = ref<Misskey.entities.Role | null>(null);
-const data = ref<any>(null);
-
-if (props.id) {
-	role.value = await misskeyApi('admin/roles/show', {
-		roleId: props.id,
-	});
-
-	data.value = role.value;
-} else {
-	data.value = {
-		name: 'New Role',
-		description: '',
-		isAdministrator: false,
-		isModerator: false,
-		color: null,
-		iconUrl: null,
-		target: 'manual',
-		condFormula: { id: uuid(), type: 'isRemote' },
-		isPublic: false,
-		isExplorable: false,
-		asBadge: false,
-		canEditMembersByModerator: false,
-		displayOrder: 0,
-		policies: {},
-		canEditNote: false,
-	};
-}
-
-async function save() {
-	rolesCache.delete();
-	if (props.id) {
-		os.apiWithDialog('admin/roles/update', {
-			roleId: props.id,
-			...data.value,
-		});
-		router.push('/admin/roles/' + props.id);
-	}
-}
+const role = reactive(await misskeyApi('admin/roles/show', {
+	roleId: props.id,
+}));
 
 function edit() {
 	router.push('/admin/roles/:id/edit', {
 		params: {
-			id: role.value!.id,
+			id: role.id,
 		},
 	});
 }
@@ -141,12 +99,12 @@ function edit() {
 async function del() {
 	const { canceled } = await os.confirm({
 		type: 'warning',
-		text: i18n.tsx.deleteAreYouSure({ x: data.value.name }),
+		text: i18n.tsx.deleteAreYouSure({ x: role.name }),
 	});
 	if (canceled) return;
 
 	await os.apiWithDialog('admin/roles/delete', {
-		roleId: data.value.id,
+		roleId: role.id,
 	});
 
 	router.push('/admin/roles');
@@ -156,7 +114,7 @@ async function assign() {
 	const user = await os.selectUser({ includeSelf: true });
 
 	const { canceled: canceled2, result: period } = await os.select({
-		title: i18n.ts.period + ': ' + role.value!.name,
+		title: i18n.ts.period + ': ' + role.name,
 		items: [{
 			value: 'indefinitely', label: i18n.ts.indefinitely,
 		}, {
@@ -179,7 +137,7 @@ async function assign() {
 		: period === 'oneMonth' ? Date.now() + (1000 * 60 * 60 * 24 * 30)
 		: null;
 
-	await os.apiWithDialog('admin/roles/assign', { roleId: role.value!.id, userId: user.id, expiresAt });
+	await os.apiWithDialog('admin/roles/assign', { roleId: role.id, userId: user.id, expiresAt });
 	//role.users.push(user);
 	usersPaginator.reload();
 }
@@ -190,7 +148,7 @@ async function unassign(userId: Misskey.entities.User['id'], ev: PointerEvent) {
 		icon: 'ti ti-x',
 		danger: true,
 		action: async () => {
-			await os.apiWithDialog('admin/roles/unassign', { roleId: role.value!.id, userId: userId });
+			await os.apiWithDialog('admin/roles/unassign', { roleId: role.id, userId: userId });
 			//role.users = role.users.filter(u => u.id !== userId);
 			usersPaginator.reload();
 		},
@@ -210,13 +168,9 @@ const headerActions = computed(() => []);
 const headerTabs = computed(() => []);
 
 definePage(() => ({
-	title: `${i18n.ts.role}: ${role.value!.name}`,
+	title: `${i18n.ts.role}: ${role.name}`,
 	icon: 'ti ti-badge',
 }));
-
-function uuid() {
-	throw new Error('Function not implemented.');
-}
 </script>
 
 <style lang="scss" module>
@@ -256,10 +210,5 @@ function uuid() {
 	.chevron {
 		transform: rotateX(180deg);
 	}
-}
-
-.footer {
-	-webkit-backdrop-filter: var(--MI-blur, blur(15px));
-	backdrop-filter: var(--MI-blur, blur(15px));
 }
 </style>

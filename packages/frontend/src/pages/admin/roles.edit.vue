@@ -68,7 +68,6 @@ if (props.id) {
 		displayOrder: 0,
 		preserveAssignmentOnMoveAccount: false,
 		policies: {},
-		canEditNote: false,
 	};
 }
 
